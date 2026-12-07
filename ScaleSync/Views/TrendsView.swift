@@ -180,16 +180,29 @@ enum TrendSentence {
     }
 
     /// "Steady for the last two weeks." / "Down 0,6 kg in the last two weeks."
+    /// Compares the average of the latest week with the average of the week
+    /// two weeks before it, so one heavy morning doesn't move the sentence.
     static func lately(_ metric: TrendMetric, _ points: [TrendPoint]) -> String? {
         guard let last = points.last else { return nil }
-        let start = last.date.addingTimeInterval(-14 * 86400)
-        let recent = points.filter { $0.date >= start }
-        guard recent.count > 1, points.first!.date < start else { return nil }
-        let line = smoothed(points)
-        guard let then = line.min(by: { abs($0.date.timeIntervalSince(start)) < abs($1.date.timeIntervalSince(start)) }) else { return nil }
-        let delta = last.value - then.value
+        func average(daysAgo range: Range<Double>) -> Double? {
+            let values = points
+                .filter { range.contains(last.date.timeIntervalSince($0.date) / 86400) }
+                .map(\.value)
+            return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+        }
+        guard let now = average(daysAgo: 0..<7),
+              let then = average(daysAgo: 14..<21) ?? average(daysAgo: 10..<28) else { return nil }
+        let delta = now - then
         if abs(delta) < metric.steadyBelow { return "Steady for the last two weeks." }
         return "\(delta < 0 ? "Down" : "Up") \(metric.format(abs(delta))) in the last two weeks."
+    }
+
+    /// Weight readings as chart points, oldest first.
+    static func weightPoints(_ readings: [ScaleMeasurement], since: Date) -> [TrendPoint] {
+        readings
+            .filter { $0.weightKg > 0 && $0.date >= since }
+            .map { TrendPoint(date: $0.date, value: Units.kgToDisplay($0.weightKg)) }
+            .sorted { $0.date < $1.date }
     }
 
     /// "−0,8 in 90 days" / "no change".

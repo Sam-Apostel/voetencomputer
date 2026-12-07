@@ -33,9 +33,11 @@ Every push and pull request is built by [CI](.github/workflows/ci.yml).
 
 1. Open the app and tap **Allow** next to Apple Health (on the first screen, or later in **Household**), then allow all categories.
 2. Put the scale into **Bluetooth mode** if it's currently wifi-only (see the BS 650 manual — connection mode is chosen during scale setup). Wifi uploads go only to Medisana's cloud; the app needs the Bluetooth side.
-3. With the app open, **step on the scale**. The feet press in, the number settles and a tick says it's in Apple Health. Every measurement stored on the scale comes over, and new ones land in Apple Health automatically; with the phone in a pocket, a quiet notification is the receipt.
+3. With the app open, **step on the scale**. The feet press in and the number settles. Every measurement stored on the scale comes over, and new ones land in Apple Health automatically; with the phone in a pocket, a quiet notification is the receipt. The app only mentions Apple Health when a reading *didn't* get there.
 4. In **Household**, open the person with the profile number the scale assigned you (P1–P8) and tap **Make it mine**, so housemates' readings stay out of your screen and Apple Health. Give everyone a name, and enter your **height** to get BMI. A weigh-in nobody matches can be kept as a **guest**; guests never go to Apple Health.
 5. Optional: export your history from VitaDock (app → profile → export, or [VitaDock Online](https://cloud.vitadock.com) → Export data) and use **Household → shake the phone → Import VitaDock CSV export** to backfill.
+
+6. Two phones on one scale? The scale talks to whichever phone answers first, so a weigh-in sometimes lands on the wrong one. In **Household → Other phones**, start a household on one phone and type its code on the other. From then on the phones pass each other's readings on over Bluetooth whenever they're near each other (see [Two phones, one scale](#two-phones-one-scale)).
 
 After the first pairing you shouldn't need to open the app at all: iOS relaunches it in the background when the scale wakes up. (iOS can be lazy about this right after a reboot — opening the app once re-arms it.)
 
@@ -49,6 +51,15 @@ After the first pairing you shouldn't need to open the app at all: iOS relaunche
 | Duplicate-looking entries in Health | They're replaced, not duplicated — the app uses HealthKit sync identifiers. Delete old manual/VitaDock-written samples in the Health app if any linger. |
 | Heart rate missing | The BS 650's pulse reading isn't part of the reverse-engineered protocol yet. A debug log from a weigh-in attached to an issue would help — it's likely in one of the unknown frame bytes. |
 
+## Two phones, one scale
+
+There is no server. Linked phones talk to each other directly over Bluetooth LE ([PeerSync.swift](ScaleSync/BLE/PeerSync.swift)):
+
+- The 12-character household code is the only secret. Both phones derive a private Bluetooth service from it (so they only ever find each other) and an encryption key (ChaCha20-Poly1305) that seals everything they exchange.
+- Every linked phone advertises that service, also from the background, and looks for it when it has something new: after a weigh-in, and when the app is opened. An exchange takes a second or two and carries the readings of the scale's profiles (P1–P8) both ways; guests stay on the phone that added them.
+- Each phone still writes only its own person to Apple Health. Whether you *see* the others' numbers stays the **Show everyone's numbers** switch.
+- It works with both apps in the background, but iOS decides how eagerly. If a reading hasn't come over, opening the app on either phone near the other one brings it.
+
 ## Privacy
 
-Everything stays on your iPhone: measurements are stored in a local database and written to Apple Health. The app makes no network requests at all.
+Everything stays on your iPhone: measurements are stored in a local database and written to Apple Health. The app makes no network requests at all. If you link phones, readings also travel, encrypted, straight to the phones that have your household code, and nowhere else.

@@ -12,6 +12,8 @@ struct ScaleSyncApp: App {
     let container: ModelContainer
     @StateObject private var health: HealthSync
     @StateObject private var scaleManager: ScaleManager
+    @StateObject private var peers: PeerSync
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("showAdvancedSettings") private var showAdvancedSettings = false
     @State private var tab = 0
 
@@ -35,7 +37,13 @@ struct ScaleSyncApp: App {
         self.container = container
         let health = HealthSync()
         _health = StateObject(wrappedValue: health)
-        _scaleManager = StateObject(wrappedValue: ScaleManager(modelContainer: container, health: health))
+        let scaleManager = ScaleManager(modelContainer: container, health: health)
+        _scaleManager = StateObject(wrappedValue: scaleManager)
+        // Linked phones pass on what the scale told the wrong one.
+        let peers = PeerSync(modelContainer: container, health: health)
+        scaleManager.onSessionEnded = { [weak peers] in peers?.readingsChanged() }
+        peers.onReceived = { [weak scaleManager] in scaleManager?.postReceipt() }
+        _peers = StateObject(wrappedValue: peers)
         ScaleNotifications.configure()
         #if DEBUG
         DemoData.applyLaunchArguments(container: container)
@@ -55,6 +63,10 @@ struct ScaleSyncApp: App {
             .foregroundStyle(.ink)
             .environmentObject(health)
             .environmentObject(scaleManager)
+            .environmentObject(peers)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { peers.appBecameActive() }
+            }
             .task {
                 #if DEBUG
                 if DemoData.isActive { return }

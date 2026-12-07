@@ -2,7 +2,8 @@
 //  HouseholdView.swift
 //  ScaleSync
 //
-//  People on the scale, the scales themselves, and Apple Health. Shaking the
+//  People on the scale, the scales themselves, the household's other phones,
+//  and Apple Health. Shaking the
 //  phone reveals the advanced rows (scale clock, VitaDock import, Bluetooth
 //  log, and in debug builds the sample-data tools).
 //
@@ -14,6 +15,7 @@ import UniformTypeIdentifiers
 struct HouseholdView: View {
     @EnvironmentObject var scaleManager: ScaleManager
     @EnvironmentObject var health: HealthSync
+    @EnvironmentObject var peers: PeerSync
     @Environment(\.modelContext) private var context
 
     @AppStorage("myUserSlot") private var myUserSlot = 0
@@ -34,6 +36,7 @@ struct HouseholdView: View {
     @State private var confirmForget = false
     @State private var confirmForgetDIY = false
     @State private var showTeach = false
+    @State private var showLink = false
 
     struct Person: Identifiable {
         let slot: Int
@@ -64,6 +67,7 @@ struct HouseholdView: View {
                     header
                     peopleSection
                     scalesSection
+                    phonesSection
                     healthSection
                     Text("Re-sync writes your readings to Apple Health again and replaces what's there. Shake the phone for the scale clock, VitaDock import and the Bluetooth log.")
                         .font(.footnote.weight(.medium))
@@ -84,6 +88,9 @@ struct HouseholdView: View {
             .navigationDestination(for: String.self) { _ in DebugLogView() }
             .sheet(isPresented: $showTeach) {
                 RecognitionHelpSheet(slot: max(myUserSlot, 1), name: nil)
+            }
+            .sheet(isPresented: $showLink) {
+                LinkPhonesSheet()
             }
             .confirmationDialog("Forget the Medisana scale?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget", role: .destructive) { scaleManager.forgetScale() }
@@ -179,7 +186,12 @@ struct HouseholdView: View {
             let count = measurements.filter { $0.userId == person.slot }.count
             return "Guest · \(count) reading\(count == 1 ? "" : "s"), not in Health"
         }
-        return person.slot == myUserSlot ? "This phone · P\(person.slot)" : "P\(person.slot)"
+        if person.slot == myUserSlot { return "This phone · P\(person.slot)" }
+        // With the switch on, the others' latest number is right here.
+        if showEveryone, let m = measurements.first(where: { $0.userId == person.slot && $0.weightKg > 0 }) {
+            return "P\(person.slot) · \(Units.weightString(m.weightKg)), \(Say.dayReference(m.date, relativeTo: .now))"
+        }
+        return "P\(person.slot)"
     }
 
     private var heightRow: some View {
@@ -256,6 +268,35 @@ struct HouseholdView: View {
             ? date.formatted(date: .omitted, time: .shortened)
             : Say.dayReference(date, relativeTo: .now)
         return "Paired · last seen \(when)"
+    }
+
+    // MARK: Other phones
+
+    private var phonesSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel("Other phones")
+            Hairline()
+            Button { showLink = true } label: {
+                row(leading: nil,
+                    title: peers.isLinked ? "Passing readings on" : "Link another phone",
+                    detail: phonesDetail, chevron: true, tint: !peers.isLinked)
+            }
+            .buttonStyle(PressStyle())
+            Hairline()
+        }
+    }
+
+    private var phonesDetail: String {
+        guard peers.isLinked else {
+            return "When the scale talks to the wrong phone, that phone passes the reading on over Bluetooth"
+        }
+        guard let date = peers.lastExchange else {
+            return "Nothing exchanged yet. Open the app on both phones, near each other"
+        }
+        let when = Calendar.current.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : Say.dayReference(date, relativeTo: .now)
+        return "Last exchanged \(when)"
     }
 
     // MARK: Health

@@ -118,6 +118,9 @@ final class ScaleManager: NSObject, ObservableObject {
     private let modelContainer: ModelContainer
     private let health: HealthSync
 
+    /// Called when a scale hangs up, after its readings are stored.
+    var onSessionEnded: (() -> Void)?
+
     private let serviceUUID = CBUUID(string: ScaleGATT.service)
     private let weightUUID = CBUUID(string: ScaleGATT.weightChar)
     private let featureUUID = CBUUID(string: ScaleGATT.featureChar)
@@ -352,6 +355,7 @@ final class ScaleManager: NSObject, ObservableObject {
         }
         reportUnrecognizedWeighIns()
         if !hadUnrecognized { postReceipt() }
+        onSessionEnded?()
     }
 
     /// One notification per session, for the newest unrecognised weigh-in.
@@ -370,8 +374,9 @@ final class ScaleManager: NSObject, ObservableObject {
     }
 
     /// The receipt for this phone's own newest reading from the last ten
-    /// minutes, once, after Apple Health has it.
-    private func postReceipt() {
+    /// minutes, once, after Apple Health has it. Also called when the reading
+    /// arrives by way of a housemate's phone.
+    func postReceipt() {
         MainActor.assumeIsolated {
             let mySlot = UserDefaults.standard.integer(forKey: "myUserSlot")
             let since = Date().addingTimeInterval(-10 * 60)
@@ -389,7 +394,13 @@ final class ScaleManager: NSObject, ObservableObject {
                 predicate: #Predicate { $0.userId == slot && $0.weightKg > 0 && $0.date < before },
                 sortBy: [SortDescriptor(\.date, order: .reverse)])
             let previous = (try? modelContainer.mainContext.fetch(previousDescriptor))?.first
-            let change = previous.map { Say.change(from: $0, to: newest) }
+            // The two-week trend, like Now; day-to-day only without history.
+            let monthAgo = newest.date.addingTimeInterval(-30 * 86400)
+            let recentDescriptor = FetchDescriptor<ScaleMeasurement>(
+                predicate: #Predicate { $0.userId == slot && $0.weightKg > 0 && $0.date >= monthAgo })
+            let recent = (try? modelContainer.mainContext.fetch(recentDescriptor)) ?? []
+            let change = TrendSentence.lately(.weight, TrendSentence.weightPoints(recent, since: monthAgo))
+                ?? previous.map { Say.change(from: $0, to: newest) }
             let weight = newest.weightKg
 
             health.pushUnsynced(container: modelContainer) { result in

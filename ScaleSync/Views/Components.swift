@@ -237,6 +237,9 @@ struct CrayonChart: View {
     var height: CGFloat = 200
     var unit: String = ""
 
+    /// The reading under the finger while scrubbing.
+    @State private var scrubbed: Int?
+
     var body: some View {
         let line = smoothed(points)
         let values = points.map(\.value)
@@ -261,10 +264,11 @@ struct CrayonChart: View {
                         .font(.footnote.weight(.medium)).foregroundStyle(.ink3)
                         .offset(y: y - 9)
                 }
-                ForEach(Self.monthTicks(start, end), id: \.self) { d in
-                    Text(d.formatted(.dateTime.month(.abbreviated)))
+                ForEach(Self.dateTicks(start, end), id: \.date) { tick in
+                    Text(tick.label)
                         .font(.footnote.weight(.medium)).foregroundStyle(.ink3)
-                        .offset(x: leftPad + w * CGFloat(d.timeIntervalSince(start) / span), y: h + 14)
+                        .fixedSize()
+                        .offset(x: leftPad + w * CGFloat(tick.date.timeIntervalSince(start) / span), y: h + 14)
                 }
                 Canvas { ctx, _ in
                     for p in points {
@@ -292,11 +296,57 @@ struct CrayonChart: View {
                     ctx.stroke(ring, with: .color(.crayon), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
                 }
                 .crayon(3, scale: 26)
+
+                if let i = scrubbed, points.indices.contains(i) {
+                    let c = pt(points[i])
+                    Rectangle().fill(Color.ink2)
+                        .frame(width: 1.5, height: h + 8)
+                        .offset(x: c.x - 0.75)
+                    Circle().fill(Color.ink)
+                        .overlay(Circle().stroke(Color.ground, lineWidth: 2))
+                        .frame(width: 11, height: 11)
+                        .offset(x: c.x - 5.5, y: c.y - 5.5)
+                    Text("\(valueText(points[i].value)) · \(points[i].date.formatted(.dateTime.day().month(.abbreviated).year()))")
+                        .font(.system(.footnote, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.ink)
+                        .fixedSize()
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Color.raised, in: .capsule)
+                        .overlay(Capsule().strokeBorder(Color.rule, lineWidth: 1))
+                        .position(x: min(max(c.x, 92), geo.size.width - 92), y: -14)
+                }
             }
+            .contentShape(.rect)
+            // Slide sideways (or hold still) to read any day; up and down still scrolls the page.
+            .gesture(ScrubGesture(pan: true) { x in scrub(to: x, leftPad: leftPad, width: w) })
+            .gesture(ScrubGesture(pan: false) { x in scrub(to: x, leftPad: leftPad, width: w) })
         }
         .frame(height: height)
+        .sensoryFeedback(.selection, trigger: scrubbed) { _, new in new != nil }
         .accessibilityElement()
         .accessibilityLabel(accessibilitySummary)
+    }
+
+    /// Picks the reading nearest to the finger; nil ends the scrub.
+    private func scrub(to x: CGFloat?, leftPad: CGFloat, width: CGFloat) {
+        guard let x, let start = points.first?.date, let end = points.last?.date, width > 0 else {
+            scrubbed = nil
+            return
+        }
+        let fraction = Double(min(max((x - leftPad) / width, 0), 1))
+        let date = start.addingTimeInterval(end.timeIntervalSince(start) * fraction)
+        let nearest = points.indices.min {
+            abs(points[$0].date.timeIntervalSince(date)) < abs(points[$1].date.timeIntervalSince(date))
+        }
+        if nearest != scrubbed { scrubbed = nearest }
+    }
+
+    private func valueText(_ value: Double) -> String {
+        let number = value.formatted(.number.precision(.fractionLength(1)))
+        if unit.isEmpty { return number }
+        return unit == "%" ? number + "%" : number + " " + unit
     }
 
     private var accessibilitySummary: String {
@@ -313,18 +363,98 @@ struct CrayonChart: View {
         }
     }
 
-    static func monthTicks(_ start: Date, _ end: Date) -> [Date] {
+    struct DateTick {
+        let date: Date
+        let label: String
+    }
+
+    /// Labels along the bottom, in the unit the span calls for: weeks for a
+    /// month or so, months up to a couple of years, years beyond that.
+    static func dateTicks(_ start: Date, _ end: Date) -> [DateTick] {
         let cal = Calendar.current
-        var ticks: [Date] = []
+        let days = (cal.dateComponents([.day], from: start, to: end).day ?? 0)
+        let months = cal.dateComponents([.month], from: start, to: end).month ?? 0
+        var ticks: [DateTick] = []
+
+        if months >= 30 {
+            let years = cal.component(.year, from: end) - cal.component(.year, from: start)
+            let every = [1, 2, 5, 10, 20, 50].first { years / $0 <= 5 } ?? 100
+            var year = cal.component(.year, from: start)
+            year += (every - year % every) % every
+            while let d = cal.date(from: DateComponents(year: year, month: 1, day: 1)), d <= end {
+                if d >= start { ticks.append(DateTick(date: d, label: String(year))) }
+                year += every
+            }
+            return ticks
+        }
+
+        if days <= 45 {
+            let every = days <= 28 ? 7 : 14
+            var d = cal.startOfDay(for: start)
+            if d < start { d = cal.date(byAdding: .day, value: 1, to: d) ?? end }
+            while d <= end {
+                ticks.append(DateTick(date: d, label: d.formatted(.dateTime.day().month(.abbreviated))))
+                d = cal.date(byAdding: .day, value: every, to: d) ?? end.addingTimeInterval(1)
+            }
+            return ticks
+        }
+
         var d = cal.date(from: cal.dateComponents([.year, .month], from: start)) ?? start
         if d < start { d = cal.date(byAdding: .month, value: 1, to: d) ?? end }
-        let months = cal.dateComponents([.month], from: start, to: end).month ?? 0
         let every = max(1, months / 4 + (months % 4 == 0 ? 0 : 1))
         while d <= end {
-            ticks.append(d)
+            // The first label in a new year says which year the line walked into.
+            let year = cal.component(.year, from: d)
+            let label: String
+            if cal.component(.month, from: d) == 1 {
+                label = d.formatted(.dateTime.year())
+            } else if let before = ticks.last, cal.component(.year, from: before.date) != year {
+                label = d.formatted(.dateTime.month(.abbreviated).year())
+            } else {
+                label = d.formatted(.dateTime.month(.abbreviated))
+            }
+            ticks.append(DateTick(date: d, label: label))
             d = cal.date(byAdding: .month, value: every, to: d) ?? end.addingTimeInterval(1)
         }
         return ticks
+    }
+}
+
+/// Reports the finger's x while it scrubs a chart, nil when it lifts. As a
+/// pan it only begins on sideways movement, so the page under the chart keeps
+/// scrolling; as a press it begins when the finger rests.
+struct ScrubGesture: UIGestureRecognizerRepresentable {
+    let pan: Bool
+    let onChange: (CGFloat?) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y)
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIGestureRecognizer {
+        let recognizer: UIGestureRecognizer
+        if pan {
+            recognizer = UIPanGestureRecognizer()
+        } else {
+            let press = UILongPressGestureRecognizer()
+            press.minimumPressDuration = 0.18
+            recognizer = press
+        }
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed: onChange(context.converter.localLocation.x)
+        default: onChange(nil)
+        }
     }
 }
 
