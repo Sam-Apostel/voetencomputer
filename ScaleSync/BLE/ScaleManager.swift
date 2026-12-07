@@ -398,8 +398,8 @@ final class ScaleManager: NSObject, ObservableObject {
             let monthAgo = newest.date.addingTimeInterval(-30 * 86400)
             let recentDescriptor = FetchDescriptor<ScaleMeasurement>(
                 predicate: #Predicate { $0.userId == slot && $0.weightKg > 0 && $0.date >= monthAgo })
-            let recent = (try? modelContainer.mainContext.fetch(recentDescriptor)) ?? []
-            let change = TrendSentence.lately(.weight, TrendSentence.weightPoints(recent, since: monthAgo))
+            let lastMonth = (try? modelContainer.mainContext.fetch(recentDescriptor)) ?? []
+            let change = TrendSentence.lately(.weight, TrendSentence.weightPoints(lastMonth, since: monthAgo))
                 ?? previous.map { Say.change(from: $0, to: newest) }
             let weight = newest.weightKg
 
