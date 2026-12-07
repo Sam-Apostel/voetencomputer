@@ -44,6 +44,7 @@ enum DemoData {
         d.set(UserProfiles.encode(names), forKey: UserProfiles.defaultsKey)
         if d.integer(forKey: "myUserSlot") == 0 { d.set(1, forKey: "myUserSlot") }
         if d.double(forKey: "heightCm") == 0 { d.set(180.0, forKey: "heightCm") }
+        if d.string(forKey: Sex.defaultsKey) == nil { d.set(Sex.male.rawValue, forKey: Sex.defaultsKey) }
         try? context.save()
     }
 

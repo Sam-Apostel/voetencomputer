@@ -42,7 +42,7 @@ The keep column is a contract. Each item is checked against the final screens.
 | Item | Verdict | Where it lives now |
 |---|---|---|
 | Background BLE sync, all stored readings pulled on each connection | keep | first run, signature, Household › scales |
-| Weight, body fat, lean mass, BMI written to Apple Health | keep | Now ("In Apple Health"), Body ("goes to Health" marks) |
+| Weight, body fat, lean mass, BMI written to Apple Health | keep | Silent when it worked; Now and Body say so only when a reading hasn't reached Health (revised after use: the constant ticks were noise) |
 | Water %, muscle %, bone mass, daily energy kept in-app | keep | Now (bar + legend), Body |
 | Sync status in the toolbar (idle, scanning, syncing, done, Bluetooth off) | keep, restyled | Now toolbar pill: "Synced 07:12" |
 | Delta since the previous reading | keep, as a sentence | Now: "Half a kilo lighter than Thursday." |
@@ -257,3 +257,15 @@ Cobalt rounded-square platform seen from above with a little display, two paper-
 
 ### Not designed this round
 Recognition-help sheet (the SET steps; copy kept as is), profile names editor, VitaDock import result, Bluetooth log, the Lock Screen widget, onboarding for a second phone, Trends for one metric full screen.
+
+## Revisions after use
+
+Living with the build changed a few decisions above. Where this section and the text above disagree, this section is what the app does.
+
+- **Say nothing when it worked.** The "In Apple Health" tick on Now and the "Health" marks on Body are gone, and so is the tick's beat in Footprints (the `.success` haptic stays). Apple Health and Bluetooth are only mentioned when something is wrong: "This reading hasn't reached Apple Health yet.", "Bluetooth is off". The drawn tick remains for settings ("Connected", the chosen scale clock).
+- **No toolbar on Now.** The person capsule suggested switching that doesn't exist, and "Synced 07:12" repeated the date line. The date line is the only header.
+- **The sentence is the trend.** "Down 0,6 kg in the last two weeks." (the latest week's average against the week two weeks before), with the sparkline beside it. Day-to-day change is only the fallback until there are three weeks of readings. The notification says the same sentence.
+- **Names, not P-numbers, outside Household.** Body shows nothing for your own reading and the name for someone else's.
+- **Charts answer to the finger.** Slide along a chart to read any day's value and date. The bottom axis switches to years when the line spans more than a couple of them.
+- **Other phones.** Household gains a section for linking the household's phones, so a weigh-in that lands on the wrong phone gets passed on over Bluetooth (README › Two phones, one scale).
+- **BMI, split.** With body fat known, Body shows BMI's two halves: the fat mass index (fat ÷ height²) with its healthy band (3 to 6 for men, 5 to 9 for women), and the fat-free mass index. BMI stays as their sum, without a band of its own, and is still what goes to Apple Health. Sex comes from Apple Health or the row under Height in Household.

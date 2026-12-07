@@ -25,6 +25,17 @@ enum Units {
     }
 }
 
+/// The healthy band of the fat mass index differs by sex. Taken from Apple
+/// Health when it's set there, or chosen in Household next to the height.
+enum Sex: String, CaseIterable, Identifiable {
+    case female, male
+
+    static let defaultsKey = "sex"
+
+    var id: String { rawValue }
+    var label: String { self == .female ? "Female" : "Male" }
+}
+
 /// Custom names for the scale's user slots (1–8), stored as a JSON dictionary
 /// in UserDefaults under a single key so views can observe it via @AppStorage.
 enum UserProfiles {

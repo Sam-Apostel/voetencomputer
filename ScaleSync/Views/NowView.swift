@@ -2,13 +2,14 @@
 //  NowView.swift
 //  ScaleSync
 //
-//  The receipt you glance at after stepping off: did it land, and how does it
-//  compare. Feet, the weight, one sentence, the Apple Health tick, the
-//  composition bar, and a line about the rest of the household.
+//  The receipt you glance at after stepping off: did it land, and where is it
+//  heading. When it was, feet, the weight, one sentence about the trend with
+//  its line, the composition bar, and a line about the rest of the household.
+//  Nothing is said about Bluetooth or Apple Health unless something is wrong.
 //
 //  The signature, "Footprints" (DIRECTION.md › The signature): when a new
 //  reading arrives the feet press in, the digits hunt like the scale's own
-//  LCD, the number locks and the tick draws itself.
+//  LCD and the number locks.
 //
 
 import SwiftUI
@@ -42,7 +43,7 @@ struct NowView: View {
         case settled
         case pressing(left: Bool, right: Bool)
         case hunting(String)
-        case locked(tick: Double)
+        case locked
     }
 
     // MARK: Data
@@ -106,7 +107,7 @@ struct NowView: View {
                 }
             }
             .background(Color.ground)
-            .toolbar { toolbar }
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: ScaleMeasurement.self) { m in
                 BodyView(measurement: m)
             }
@@ -143,53 +144,20 @@ struct NowView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        if myUserSlot > 0 {
-            ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 8) {
-                    Text(String(UserProfiles.displayName(slot: myUserSlot, json: userNamesJSON).prefix(1)))
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.onCrayon)
-                        .frame(width: 30, height: 30)
-                        .background(Color.crayon, in: .circle)
-                    Text(UserProfiles.displayName(slot: myUserSlot, json: userNamesJSON))
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                        .fixedSize()
-                }
-                .padding(.trailing, 8)
-                .fixedSize()
-                .accessibilityElement(children: .combine)
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                scaleManager.syncNow()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: scaleManager.status == .bluetoothOff
-                          ? "antenna.radiowaves.left.and.right.slash" : "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.crayon)
-                        .symbolEffect(.rotate, isActive: scaleManager.status.isBusy)
-                    Text(statusText)
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                        .monospacedDigit()
-                }
-                .padding(.horizontal, 4)
-            }
-            .accessibilityHint("Looks for the scale now")
-        }
+    /// When the reading was taken: "Monday 08:38", or the date once the
+    /// weekday alone would be ambiguous.
+    private func when(_ date: Date) -> String {
+        let recent = date > Date.now.addingTimeInterval(-6 * 86400)
+        return recent
+            ? date.formatted(.dateTime.weekday(.wide).hour().minute())
+            : date.formatted(.dateTime.day().month(.wide).hour().minute())
     }
 
-    /// "Synced 07:12": the newest reading's time once nothing is happening.
-    private var statusText: String {
-        switch scaleManager.status {
-        case .idle, .done:
-            let last = [scaleManager.lastSeen.values.max(), latest?.date].compactMap { $0 }.max()
-            return last.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? scaleManager.status.label
-        default:
-            return scaleManager.status.label
-        }
+    /// The trend over the last two weeks; day-to-day change only until there
+    /// is enough history for one.
+    private func trendSentence(_ m: ScaleMeasurement) -> String? {
+        let recent = TrendSentence.weightPoints(mine, since: m.date.addingTimeInterval(-30 * 86400))
+        return TrendSentence.lately(.weight, recent) ?? previous.map { Say.change(from: $0, to: m) }
     }
 
     // MARK: The receipt
@@ -199,11 +167,12 @@ struct NowView: View {
             let compact = geo.size.height < 640
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !compact {
-                        Text(m.date.formatted(.dateTime.weekday(.wide).hour().minute()))
+                    let bluetoothOff = scaleManager.status == .bluetoothOff
+                    if !compact || bluetoothOff {
+                        Text(bluetoothOff ? "\(when(m.date)) · Bluetooth is off" : when(m.date))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.ink2)
-                            .padding(.top, Space.xs)
+                            .padding(.top, Space.l)
                     }
                     feet
                         .frame(height: compact ? 120 : 196)
@@ -211,14 +180,17 @@ struct NowView: View {
                         .padding(.top, compact ? Space.s : Space.xxl)
                         .padding(.bottom, compact ? Space.m : Space.l)
                     hero(m)
-                    if let previous {
-                        Text(Say.change(from: previous, to: m))
-                            .font(.say)
-                            .padding(.top, Space.m)
-                            .opacity(beat == .settled || isLocked ? 1 : 0)
+                    if let sentence = trendSentence(m) {
+                        HStack(alignment: .center, spacing: Space.m) {
+                            Text(sentence).font(.say)
+                            Spacer(minLength: 0)
+                            let line = TrendSentence.weightPoints(mine, since: m.date.addingTimeInterval(-90 * 86400))
+                            if line.count > 2 { Sparkline(points: line) }
+                        }
+                        .padding(.top, Space.m)
+                        .opacity(beat == .settled || isLocked ? 1 : 0)
                     }
-                    healthMark(m)
-                        .padding(.top, Space.s)
+                    healthProblem(m)
                     if let comp = latestComposition, let c = Composition(comp) {
                         compositionLink(comp, c, latest: m)
                             .padding(.top, Space.xl + 4)
@@ -239,10 +211,7 @@ struct NowView: View {
         }
     }
 
-    private var isLocked: Bool {
-        if case .locked = beat { return true }
-        return false
-    }
+    private var isLocked: Bool { beat == .locked }
 
     @ViewBuilder private var feet: some View {
         switch beat {
@@ -280,30 +249,19 @@ struct NowView: View {
         .accessibilityLabel(Units.weightString(m.weightKg))
     }
 
-    @ViewBuilder private func healthMark(_ m: ScaleMeasurement) -> some View {
-        let tick: Double = {
-            switch beat {
-            case .locked(let t): return t
-            case .settled: return 1
-            default: return 0
-            }
-        }()
-        if m.healthSynced {
-            HStack(spacing: 6) {
-                CrayonTick(progress: tick).frame(width: 22, height: 22)
-                Text("In Apple Health")
-            }
-            .font(.system(.subheadline, design: .rounded, weight: .semibold))
-            .foregroundStyle(.crayon)
-            .opacity(tick > 0 ? 1 : 0)
-        } else if !health.authorized {
+    /// Silent when the reading is in Apple Health. A fresh reading gets a
+    /// moment to arrive before anything is said about it.
+    @ViewBuilder private func healthProblem(_ m: ScaleMeasurement) -> some View {
+        if !health.authorized {
             Text("Not in Apple Health: allow it in Household.")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.ink2)
-        } else {
-            Text("On its way to Apple Health")
+                .padding(.top, Space.s)
+        } else if !m.healthSynced && m.date < Date.now.addingTimeInterval(-120) {
+            Text("This reading hasn't reached Apple Health yet.")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.ink2)
+                .padding(.top, Space.s)
         }
     }
 
@@ -401,7 +359,7 @@ struct NowView: View {
     private func footprints(final: String) async {
         if reduceMotion {
             beat = .settled
-            withAnimation(.easeInOut(duration: 0.2)) { beat = .locked(tick: 1) }
+            withAnimation(.easeInOut(duration: 0.2)) { beat = .locked }
             successHaptic += 1
             try? await Task.sleep(for: .milliseconds(200))
             beat = .settled
@@ -424,10 +382,9 @@ struct NowView: View {
             beat = .hunting(digits)
             await wait(150)
         }
-        withAnimation(.snappy) { beat = .locked(tick: 0) }
+        withAnimation(.snappy) { beat = .locked }
         lockHaptic += 1
         await wait(50)
-        withAnimation(.easeOut(duration: 0.22)) { beat = .locked(tick: 1) }
         successHaptic += 1
         await wait(260)
         beat = .settled
