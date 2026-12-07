@@ -44,6 +44,7 @@ final class HealthSync: ObservableObject {
 
     init() {
         refreshAuthorizationStatus()
+        adoptSexFromHealth()
     }
 
     func refreshAuthorizationStatus() {
@@ -57,9 +58,23 @@ final class HealthSync: ObservableObject {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let t = types
         let share: Set<HKSampleType> = [t.mass, t.fat, t.lean, t.bmi]
-        let read: Set<HKObjectType> = [t.mass, t.fat, t.lean, t.bmi]
+        let read: Set<HKObjectType> = [t.mass, t.fat, t.lean, t.bmi, HKCharacteristicType(.biologicalSex)]
         try? await store.requestAuthorization(toShare: share, read: read)
         refreshAuthorizationStatus()
+        adoptSexFromHealth()
+    }
+
+    /// Fills in the sex from Apple Health once, if it is set there and
+    /// nothing was chosen in Household. A choice made here is never replaced.
+    func adoptSexFromHealth() {
+        guard HKHealthStore.isHealthDataAvailable(),
+              UserDefaults.standard.string(forKey: Sex.defaultsKey) ?? "" == "",
+              let sex = try? store.biologicalSex().biologicalSex else { return }
+        switch sex {
+        case .female: UserDefaults.standard.set(Sex.female.rawValue, forKey: Sex.defaultsKey)
+        case .male: UserDefaults.standard.set(Sex.male.rawValue, forKey: Sex.defaultsKey)
+        default: break
+        }
     }
 
     /// Push every measurement not yet written to Health. Must be called from

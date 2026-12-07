@@ -268,3 +268,4 @@ Living with the build changed a few decisions above. Where this section and the 
 - **Names, not P-numbers, outside Household.** Body shows nothing for your own reading and the name for someone else's.
 - **Charts answer to the finger.** Slide along a chart to read any day's value and date. The bottom axis switches to years when the line spans more than a couple of them.
 - **Other phones.** Household gains a section for linking the household's phones, so a weigh-in that lands on the wrong phone gets passed on over Bluetooth (README › Two phones, one scale).
+- **BMI, split.** With body fat known, Body shows BMI's two halves: the fat mass index (fat ÷ height²) with its healthy band (3 to 6 for men, 5 to 9 for women), and the fat-free mass index. BMI stays as their sum, without a band of its own, and is still what goes to Apple Health. Sex comes from Apple Health or the row under Height in Household.

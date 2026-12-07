@@ -157,15 +157,49 @@ struct CompositionColumn: View {
     }
 }
 
-// MARK: - BMI
+// MARK: - Index bands
 
-/// WHO bands as outlines, only the healthy band washed, a marker at the value.
+/// Where the healthy band of an index lies. BMI's is the same for everyone;
+/// the fat mass index has one per sex (Kelly et al. 2009, from NHANES DXA
+/// scans): 3 to 6 for men, 5 to 9 for women.
+struct IndexBands {
+    let low: Double, healthyTop: Double, high: Double
+    let span: ClosedRange<Double>
+
+    static let bmi = IndexBands(low: 18.5, healthyTop: 25, high: 30, span: 15...40)
+
+    static func fatMass(sex: Sex) -> IndexBands {
+        switch sex {
+        case .male: IndexBands(low: 3, healthyTop: 6, high: 9, span: 0...15)
+        case .female: IndexBands(low: 5, healthyTop: 9, high: 13, span: 2...19)
+        }
+    }
+
+    static func number(_ v: Double) -> String {
+        v.formatted(.number.precision(.fractionLength(v == v.rounded() ? 0 : 1)))
+    }
+
+    /// "above the healthy band, 3 to 6"
+    func sentence(for value: Double) -> String {
+        let band = "the healthy band, \(Self.number(low)) to \(Self.number(healthyTop))"
+        switch value {
+        case ..<low: return "under \(band)"
+        case ..<healthyTop: return "in \(band)"
+        case ..<high: return "above \(band)"
+        default: return "well above \(band)"
+        }
+    }
+}
+
+/// The bands as outlines, only the healthy one washed, a marker at the value.
 /// Never borrows the fat or muscle fills, never traffic-light colours.
-struct BMIBand: View {
-    let bmi: Double
-    private let span = 15.0...40.0
+struct IndexBand: View {
+    let name: String
+    let value: Double
+    let bands: IndexBands
 
     var body: some View {
+        let span = bands.span
         GeometryReader { geo in
             let w = geo.size.width
             let x: (Double) -> CGFloat = { v in
@@ -174,9 +208,9 @@ struct BMIBand: View {
             }
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 3) {
-                    CrayonCell(fill: .empty, radius: 4, lineWidth: 2).frame(width: x(18.5) - 3)
-                    CrayonCell(fill: .wash, radius: 4, lineWidth: 2).frame(width: x(25) - x(18.5) - 3)
-                    CrayonCell(fill: .empty, radius: 4, lineWidth: 2).frame(width: x(30) - x(25) - 3)
+                    CrayonCell(fill: .empty, radius: 4, lineWidth: 2).frame(width: x(bands.low) - 3)
+                    CrayonCell(fill: .wash, radius: 4, lineWidth: 2).frame(width: x(bands.healthyTop) - x(bands.low) - 3)
+                    CrayonCell(fill: .empty, radius: 4, lineWidth: 2).frame(width: x(bands.high) - x(bands.healthyTop) - 3)
                     CrayonCell(fill: .empty, radius: 4, lineWidth: 2)
                 }
                 .frame(height: 12)
@@ -185,9 +219,9 @@ struct BMIBand: View {
                     .fill(Color.ink)
                     .frame(width: 4, height: 24)
                     .overlay(Capsule().stroke(Color.ground, lineWidth: 2))
-                    .offset(x: x(bmi) - 2, y: -6)
-                ForEach([18.5, 25.0, 30.0], id: \.self) { v in
-                    Text(v.formatted(.number.precision(.fractionLength(v == 18.5 ? 1 : 0))))
+                    .offset(x: x(value) - 2, y: -6)
+                ForEach([bands.low, bands.healthyTop, bands.high], id: \.self) { v in
+                    Text(IndexBands.number(v))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.ink2)
                         .fixedSize()
@@ -197,16 +231,7 @@ struct BMIBand: View {
         }
         .frame(height: 40)
         .accessibilityElement()
-        .accessibilityLabel("BMI \(bmi.formatted(.number.precision(.fractionLength(1)))), bands at 18.5, 25 and 30")
-    }
-
-    static func band(for bmi: Double) -> String {
-        switch bmi {
-        case ..<18.5: return "under the healthy band, 18,5 to 25"
-        case ..<25: return "in the healthy band, 18,5 to 25"
-        case ..<30: return "above the healthy band, 18,5 to 25"
-        default: return "well above the healthy band, 18,5 to 25"
-        }
+        .accessibilityLabel("\(name) \(value.formatted(.number.precision(.fractionLength(1)))), bands at \(IndexBands.number(bands.low)), \(IndexBands.number(bands.healthyTop)) and \(IndexBands.number(bands.high))")
     }
 }
 

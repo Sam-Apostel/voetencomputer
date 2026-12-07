@@ -12,6 +12,7 @@ import SwiftUI
 struct BodyView: View {
     let measurement: ScaleMeasurement
     @AppStorage("heightCm") private var heightCm = 0.0
+    @AppStorage(Sex.defaultsKey) private var sexRaw = ""
     @AppStorage("myUserSlot") private var myUserSlot = 0
     @AppStorage(UserProfiles.defaultsKey) private var userNamesJSON = "{}"
 
@@ -44,11 +45,29 @@ struct BodyView: View {
                     if let lean = measurement.leanBodyMassKg {
                         row("Lean mass", value: Units.weightString(lean))
                     }
-                    if let bmi = measurement.bmi(heightCm: heightCm) {
+                    if let bmi = measurement.bmi(heightCm: heightCm),
+                       let index = measurement.massIndexes(heightCm: heightCm) {
+                        // BMI can't tell muscle from fat; its two halves can.
+                        if let sex = Sex(rawValue: sexRaw) {
+                            let bands = IndexBands.fatMass(sex: sex)
+                            VStack(alignment: .leading, spacing: 10) {
+                                row("Fat mass index", detail: bands.sentence(for: index.fat),
+                                    value: one(index.fat), rule: false)
+                                IndexBand(name: "Fat mass index", value: index.fat, bands: bands)
+                                    .padding(.bottom, Space.xs)
+                            }
+                            .overlay(alignment: .top) { Hairline() }
+                        } else {
+                            row("Fat mass index", detail: "choose your sex in Household for the healthy band",
+                                value: one(index.fat))
+                        }
+                        row("Fat-free mass index", detail: "muscle, bone, organs and water for your height",
+                            value: one(index.fatFree))
+                        row("BMI", detail: "the two added up", value: one(bmi))
+                    } else if let bmi = measurement.bmi(heightCm: heightCm) {
                         VStack(alignment: .leading, spacing: 10) {
-                            row("BMI", detail: BMIBand.band(for: bmi),
-                                value: bmi.formatted(.number.precision(.fractionLength(1))), rule: false)
-                            BMIBand(bmi: bmi)
+                            row("BMI", detail: IndexBands.bmi.sentence(for: bmi), value: one(bmi), rule: false)
+                            IndexBand(name: "BMI", value: bmi, bands: .bmi)
                                 .padding(.bottom, Space.xs)
                         }
                         .overlay(alignment: .top) { Hairline() }
@@ -78,6 +97,10 @@ struct BodyView: View {
         }
         .background(Color.ground)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func one(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1)))
     }
 
     private var meta: String {

@@ -60,6 +60,15 @@ final class ScaleMeasurement {
         return weightKg * (1.0 - fat / 100.0)
     }
 
+    /// BMI's two halves: fat ÷ height² and everything else ÷ height². They
+    /// add up to the BMI, and say what BMI can't: how much of it is fat.
+    func massIndexes(heightCm: Double) -> (fat: Double, fatFree: Double)? {
+        guard heightCm > 0, weightKg > 0, let fat = fatPercent else { return nil }
+        let m = heightCm / 100.0
+        let fatKg = weightKg * fat / 100.0
+        return (fatKg / (m * m), (weightKg - fatKg) / (m * m))
+    }
+
     func bmi(heightCm: Double) -> Double? {
         guard heightCm > 0 else { return nil }
         let m = heightCm / 100.0

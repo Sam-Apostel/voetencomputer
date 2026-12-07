@@ -20,6 +20,7 @@ struct HouseholdView: View {
 
     @AppStorage("myUserSlot") private var myUserSlot = 0
     @AppStorage("heightCm") private var heightCm = 0.0
+    @AppStorage(Sex.defaultsKey) private var sexRaw = ""
     @AppStorage("scaleEpoch") private var scaleEpochRaw = ScaleTimeEpoch.year2010.rawValue
     @AppStorage(UserProfiles.defaultsKey) private var userNamesJSON = "{}"
     @AppStorage(Household.showEveryoneKey) private var showEveryone = false
@@ -163,6 +164,7 @@ struct HouseholdView: View {
                 .buttonStyle(PressStyle())
                 if person.slot == myUserSlot {
                     heightRow
+                    sexRow
                 }
             }
             HStack {
@@ -217,6 +219,28 @@ struct HouseholdView: View {
             // Height affects BMI — re-push so Health gets the new values.
             health.resyncAll(container: context.container)
         }
+    }
+
+    /// For the fat mass index's healthy band on Body. Prefilled from Apple
+    /// Health when it is set there.
+    private var sexRow: some View {
+        HStack {
+            Text("Sex").font(.body)
+            Spacer()
+            Picker("Sex", selection: $sexRaw) {
+                if sexRaw.isEmpty { Text("Choose").tag("") }
+                ForEach(Sex.allCases) { sex in
+                    Text(sex.label).tag(sex.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(.crayon)
+            .font(.system(.body, design: .rounded, weight: .semibold))
+        }
+        .padding(.leading, 50)
+        .frame(minHeight: 48)
+        .overlay(alignment: .top) { Hairline(leading: 50) }
     }
 
     // MARK: Scales
