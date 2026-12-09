@@ -1,0 +1,45 @@
+# Ships a build to TestFlight through the shared release in
+# apostel-sam/ios-pipeline: archive, sign and upload on the organisation's Mac
+# runner, tag the commit `testflight/<build>`, record the release in T-Minus and
+# set What to Test from the pending notes.
+#
+# Run it from Actions ▸ TestFlight ▸ Run workflow, or with T-Minus' Ship button.
+# Signing uses the key configured on the Mac (ios-pipeline's
+# scripts/setup-signing.sh), so this repository has no signing secrets.
+name: TestFlight
+
+on:
+  # Temporary: proves the shared workflow on this branch with a dry run.
+  push:
+    branches: [ci/shared-testflight]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Ship even if the app didn't change since the last build
+        type: boolean
+        default: false
+      dry-run:
+        description: Archive unsigned; no upload, tag or release
+        type: boolean
+        default: false
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  # Pushes the testflight/<build> tag after an upload.
+  contents: write
+
+jobs:
+  testflight:
+    uses: apostel-sam/ios-pipeline/.github/workflows/testflight.yml@main
+    with:
+      project: ScaleSync.xcodeproj
+      scheme: ScaleSync
+      bundle-id: land.sams.ScaleSync
+      team-id: Y3734CNKQ8
+      force: ${{ inputs.force || false }}
+      dry-run: ${{ github.event_name == 'push' || inputs.dry-run || false }}
+    secrets:
+      TMINUS_KEY: ${{ secrets.TMINUS_KEY }}
