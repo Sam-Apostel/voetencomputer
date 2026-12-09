@@ -9,9 +9,6 @@
 name: TestFlight
 
 on:
-  # Temporary: proves the shared workflow on this branch with a dry run.
-  push:
-    branches: [ci/shared-testflight]
   workflow_dispatch:
     inputs:
       force:
@@ -40,6 +37,6 @@ jobs:
       bundle-id: land.sams.ScaleSync
       team-id: Y3734CNKQ8
       force: ${{ inputs.force || false }}
-      dry-run: ${{ github.event_name == 'push' || inputs.dry-run || false }}
+      dry-run: ${{ inputs.dry-run || false }}
     secrets:
       TMINUS_KEY: ${{ secrets.TMINUS_KEY }}
